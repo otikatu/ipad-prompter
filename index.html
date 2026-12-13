@@ -51,7 +51,12 @@ body.light #bar button,body.light #bar select{background:#f4f4f4;color:#111}
 #panel small{color:#999}
 #wpop{position:fixed;left:50%;bottom:calc(var(--barh,64px) + env(safe-area-inset-bottom,0px) + 10px);transform:translateX(-50%);background:var(--bar);color:var(--barfg);
   border-radius:14px;padding:10px 14px;display:none;align-items:center;gap:12px;z-index:8;font-size:18px}
+#wpop{flex-direction:column;align-items:stretch;gap:8px}
+#wpop .wrow{display:flex;align-items:center;gap:12px}
+#wpop .wl{min-width:4.2em}
+#wpop button.on{background:#c9a400;color:#000;border-color:#c9a400}
 #wpop input{width:42vw;height:40px}
+.seg.wrap{display:inline;white-space:normal;word-break:break-all;line-break:strict}
 #wpop button{white-space:nowrap;font:inherit;padding:8px 16px;border-radius:9px;border:1px solid #777;background:#2c2c2c;color:#eee;min-height:44px;min-width:52px}
 #home{position:fixed;inset:0;z-index:9;background:#0d0d0d;color:#eee;overflow:auto;display:none;
   padding:max(14px,env(safe-area-inset-top)) max(18px,env(safe-area-inset-right)) 40px max(18px,env(safe-area-inset-left))}
@@ -111,7 +116,7 @@ body.light #bar button,body.light #bar select{background:#f4f4f4;color:#111}
   <button id="bStart">▶ 開始</button>
   <button id="bReset">⟲ 先頭</button>
   <button id="bMode">音声</button>
-  <button id="bWidth">↔ 幅</button>
+  <button id="bWidth">↔ 幅・大きさ</button>
   <span class="grow" id="heard"></span>
   <button id="bEdit">✎ 編集</button>
   <button id="bSet">設定</button>
@@ -131,6 +136,8 @@ body.light #bar button,body.light #bar select{background:#f4f4f4;color:#111}
     <small>「流れる」「大文字めくり」のときの文字の大きさ</small></div>
   <div class="row"><label>文字の横幅</label><input type="range" id="wRange" min="30" max="100" step="1" style="width:40vw"><span id="wVal"></span>
     <small>画面の「↔ 幅」ボタンからも変えられます</small></div>
+  <div class="row"><label>文字のそろえ</label><span class="seg-btn" id="optAlign">
+    <button data-v="left">左そろえ</button><button data-v="center">中央そろえ</button></span></div>
   <div class="row"><label>上の余白</label><span class="seg-btn" id="optTop">
     <button data-v="0">なし</button><button data-v="2">少し</button><button data-v="6">多め</button></span></div>
   <div class="row"><label>色</label><span class="seg-btn" id="optTheme">
@@ -166,11 +173,15 @@ body.light #bar button,body.light #bar select{background:#f4f4f4;color:#111}
   <div class="row"><button id="eSave" class="pri">保存</button><button id="eCancel">やめる</button><span style="flex:1"></span><button id="eDel" class="del">この人を消す</button></div>
 </div>
 <div id="msg"></div>
-<div id="wpop"><button id="wMinus">－</button><input type="range" id="wRange2" min="30" max="100" step="1"><button id="wPlus">＋</button><span id="wVal2"></span><button id="wClose">閉じる</button></div>
+<div id="wpop">
+  <div class="wrow"><span class="wl">幅</span><button id="wMinus">－</button><input type="range" id="wRange2" min="30" max="100" step="1"><button id="wPlus">＋</button><span id="wVal2"></span></div>
+  <div class="wrow"><span class="wl">大きさ</span><button id="sMinus">－</button><input type="range" id="sRange" min="50" max="150" step="5"><button id="sPlus">＋</button><span id="sVal"></span></div>
+  <div class="wrow"><span class="wl">そろえ</span><span class="seg-btn" id="optAlign2"><button data-v="left">左</button><button data-v="center">中央</button></span><span style="flex:1"></span><button id="wClose">閉じる</button></div>
+</div>
 <script>
 'use strict';
 // ---------- 設定 ----------
-const DEF={mode:'voice',sec:15,view:'scroll',scale:1,lines:4,width:100,top:2,theme:'dark',hl:1,heard:1,sens:'normal',mirror:0,who:0};
+const DEF={mode:'voice',sec:15,view:'scroll',scale:1,align:'left',lines:4,width:100,top:2,theme:'dark',hl:1,heard:1,sens:'normal',mirror:0,who:0};
 function lsGet(k){try{return localStorage.getItem(k);}catch(e){return null;}}
 function lsSet(k,v){try{localStorage.setItem(k,v);return true;}catch(e){return false;}}
 let S=Object.assign({},DEF);try{Object.assign(S,JSON.parse(lsGet('pr_settings')||'{}'));}catch(e){}
@@ -359,7 +370,7 @@ function render(){
   document.body.classList.toggle('light',S.theme==='light');
   document.body.classList.toggle('nohl',!S.hl);
   const el=$('text');el.classList.toggle('mirror',!!S.mirror);
-  el.style.width=S.width+'%';el.style.paddingTop=S.top+'vh';
+  el.style.width=S.width+'%';el.style.paddingTop=S.top+'vh';el.style.textAlign=S.align==='center'?'center':'left';
   el.style.paddingLeft=el.style.paddingRight=(S.width>=100?'2vw':'0');
   el.classList.toggle('scroll',S.view==='scroll');
   const box=stageBox();
@@ -373,12 +384,15 @@ function render(){
     const html=segs.map(segHTML).join('');
     el.innerHTML=html;
     // 文字の大きさ：画面の高さ÷行数
-    fontPx=Math.round(Math.min(box.h*(1-S.top/100)/(S.lines*1.28+.4),400)*S.scale);
+    fontPx=Math.round(Math.min(box.h*(1-S.top/100)/(S.lines*1.28+.4),400));
     el.style.fontSize=fontPx+'px';
     // いちばん長い区切りが横に収まるまで小さくする
     const spans=[...el.querySelectorAll('.seg')];
     const availW=Math.max(40,el.clientWidth-(parseFloat(getComputedStyle(el).paddingLeft)||0)*2);
     let guard=0;while(guard++<200&&fontPx>18&&spans.some(sp=>sp.offsetWidth>availW)){fontPx=Math.max(18,fontPx-3);el.style.fontSize=fontPx+'px';}
+    // 「大きさ」はここから掛ける。画面の幅に入らない区切りだけ、途中で折り返す
+    if(S.scale!==1){fontPx=Math.max(18,Math.round(fontPx*S.scale));el.style.fontSize=fontPx+'px';
+      spans.forEach(sp=>{if(sp.offsetWidth>availW)sp.classList.add('wrap');});}
     pageStarts=S.view==='page'?paginate(el,box):[0];
   }
   // 行ごとの上端（ふりがなの有無で同じ行の中の高さがずれても、行単位で送る）
@@ -599,23 +613,25 @@ $('bSave').onclick=()=>{if(!parseScripts($('src').value).filter(p=>p.lines.lengt
   $('panel').style.display='none';loadPeople();render();syncUI();openHome();};
 function bindSeg(id,key,num){$(id).querySelectorAll('button').forEach(b=>b.onclick=()=>{S[key]=num?+b.dataset.v:b.dataset.v;save();syncUI();render();});}
 bindSeg('optMode','mode');bindSeg('optSec','sec',1);bindSeg('optView','view');bindSeg('optLines','lines',1);
-bindSeg('optTop','top',1);bindSeg('optTheme','theme');bindSeg('optHl','hl',1);bindSeg('optHeard','heard',1);bindSeg('optSens','sens');bindSeg('optMirror','mirror',1);
-$('fMinus').onclick=()=>{S.scale=Math.max(.5,+(S.scale-.05).toFixed(2));save();render();};
-$('fPlus').onclick=()=>{S.scale=Math.min(1.6,+(S.scale+.05).toFixed(2));save();render();};
+bindSeg('optTop','top',1);bindSeg('optAlign','align');bindSeg('optAlign2','align');bindSeg('optTheme','theme');bindSeg('optHl','hl',1);bindSeg('optHeard','heard',1);bindSeg('optSens','sens');bindSeg('optMirror','mirror',1);
+function setScale(v){S.scale=Math.max(.5,Math.min(1.5,Math.round(v*20)/20));save();$('sRange').value=Math.round(S.scale*100);$('sVal').textContent=Math.round(S.scale*100)+'%';render();}
+$('fMinus').onclick=()=>setScale(S.scale-.05);$('fPlus').onclick=()=>setScale(S.scale+.05);
+$('sMinus').onclick=()=>setScale(S.scale-.05);$('sPlus').onclick=()=>setScale(S.scale+.05);$('sRange').oninput=e=>setScale(+e.target.value/100);
 function setWidth(v){S.width=Math.max(30,Math.min(100,Math.round(v)));save();
   $('wRange').value=$('wRange2').value=S.width;$('wVal').textContent=$('wVal2').textContent=S.width+'%';render();}
 $('wRange').oninput=e=>setWidth(+e.target.value);$('wRange2').oninput=e=>setWidth(+e.target.value);
 $('wMinus').onclick=()=>setWidth(S.width-5);$('wPlus').onclick=()=>setWidth(S.width+5);
-$('bWidth').onclick=()=>{const p=$('wpop');p.style.display=p.style.display==='flex'?'none':'flex';setWidth(S.width);dimBar();};
+$('bWidth').onclick=()=>{const p=$('wpop');p.style.display=p.style.display==='flex'?'none':'flex';syncUI();dimBar();};
 $('wClose').onclick=()=>{$('wpop').style.display='none';};
 function syncUI(){
-  const m={optMode:'mode',optSec:'sec',optView:'view',optLines:'lines',optTop:'top',optTheme:'theme',optHl:'hl',optHeard:'heard',optSens:'sens',optMirror:'mirror'};
+  $('sRange').value=Math.round(S.scale*100);$('sVal').textContent=Math.round(S.scale*100)+'%';
+  const m={optAlign:'align',optAlign2:'align',optMode:'mode',optSec:'sec',optView:'view',optLines:'lines',optTop:'top',optTheme:'theme',optHl:'hl',optHeard:'heard',optSens:'sens',optMirror:'mirror'};
   for(const id in m)$(id).querySelectorAll('button').forEach(b=>b.classList.toggle('on',String(S[m[id]])===b.dataset.v));
   $('wRange').value=$('wRange2').value=S.width;$('wVal').textContent=$('wVal2').textContent=S.width+'%';
   $('bMode').textContent=MODE_NAME[S.mode]+(S.mode==='timer'?' '+S.sec+'秒':'');
   if(!S.heard)$('heard').textContent=people[S.who]?people[S.who].name:'';
   $('ver').textContent='保存: '+(lsGet('pr_src_time')||'（見本のまま）')+'／'+people.length+'人';
-  $('env').textContent='音声認識: '+(SR?'あり':'なし（このブラウザでは使えません）')+'／画面を消さない機能: '+('wakeLock' in navigator?'あり':'なし（iPadの自動ロックを「なし」に）')+'／版 1213i'+(/CriOS/.test(navigator.userAgent)?'／iPad の Chrome はマイクの確認が出やすい。Safari なら設定で「許可」にでき、確認が出なくなります':'');
+  $('env').textContent='音声認識: '+(SR?'あり':'なし（このブラウザでは使えません）')+'／画面を消さない機能: '+('wakeLock' in navigator?'あり':'なし（iPadの自動ロックを「なし」に）')+'／版 1213j'+(/CriOS/.test(navigator.userAgent)?'／iPad の Chrome はマイクの確認が出やすい。Safari なら設定で「許可」にでき、確認が出なくなります':'');
 }
 document.addEventListener('keydown',e=>{
   if($('panel').style.display==='block'||$('home').style.display==='block'||$('ed').style.display==='block')return;
