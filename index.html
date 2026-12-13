@@ -151,7 +151,7 @@ body.light #bar button,body.light #bar select{background:#f4f4f4;color:#111}
   <div class="row"><small id="env"></small></div>
 </div>
 <div id="home">
-  <div class="htop"><span class="ht">撮影の一覧</span><span id="hnow"></span><button id="hAdd">＋ 人を足す</button><button id="hSet">設定・まとめて貼る</button></div>
+  <div class="htop"><span class="ht">撮影の一覧</span><span id="hnow"></span><button id="hShare">📤 iPadへ送る</button><button id="hAdd">＋ 人を足す</button><button id="hSet">設定・まとめて貼る</button></div>
   <div id="hlist"></div>
 </div>
 <div id="ed">
@@ -615,7 +615,7 @@ function syncUI(){
   $('bMode').textContent=MODE_NAME[S.mode]+(S.mode==='timer'?' '+S.sec+'秒':'');
   if(!S.heard)$('heard').textContent=people[S.who]?people[S.who].name:'';
   $('ver').textContent='保存: '+(lsGet('pr_src_time')||'（見本のまま）')+'／'+people.length+'人';
-  $('env').textContent='音声認識: '+(SR?'あり':'なし（このブラウザでは使えません）')+'／画面を消さない機能: '+('wakeLock' in navigator?'あり':'なし（iPadの自動ロックを「なし」に）')+'／版 1213h'+(/CriOS/.test(navigator.userAgent)?'／iPad の Chrome はマイクの確認が出やすい。Safari なら設定で「許可」にでき、確認が出なくなります':'');
+  $('env').textContent='音声認識: '+(SR?'あり':'なし（このブラウザでは使えません）')+'／画面を消さない機能: '+('wakeLock' in navigator?'あり':'なし（iPadの自動ロックを「なし」に）')+'／版 1213i'+(/CriOS/.test(navigator.userAgent)?'／iPad の Chrome はマイクの確認が出やすい。Safari なら設定で「許可」にでき、確認が出なくなります':'');
 }
 document.addEventListener('keydown',e=>{
   if($('panel').style.display==='block'||$('home').style.display==='block'||$('ed').style.display==='block')return;
@@ -684,6 +684,16 @@ function importFromHash(){
   }catch(e){history.replaceState(null,'',location.pathname+location.search);showMsg('リンクからの読み込みに失敗しました');}
 }
 importFromHash();window.addEventListener('hashchange',importFromHash);
+// ---------- 今のセリフをリンクにして、別の端末へ送る ----------
+function makeLink(){const bytes=new TextEncoder().encode(SRC);let bin='';bytes.forEach(b=>bin+=String.fromCharCode(b));
+  return location.origin+location.pathname+'#src='+btoa(bin).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');}
+$('hShare').onclick=async()=>{
+  if(!lsGet('pr_src')){showMsg('まだセリフが入っていません');return;}
+  const url=makeLink(),n=people.filter(p=>p.lines.length).length;
+  if(navigator.share){try{await navigator.share({title:'プロンプターのセリフ（'+n+'人分）',url});}catch(e){}return;}
+  try{await navigator.clipboard.writeText(url);showMsg('リンクをコピーしました（'+n+'人分）。\n送り先の Safari のアドレス欄に貼って開いてください',1);}
+  catch(e){prompt('このリンクをコピーして送ってください',url);}
+};
 
 
 $('hSet').onclick=()=>{$('home').style.display='none';$('bSet').click();};
