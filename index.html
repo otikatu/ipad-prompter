@@ -538,8 +538,12 @@ function follow(T){
     if(hit<0&&i+1<segs.length){ // 1つ聞き取れなくても、次が聞こえたら進める
       for(const k of segs[i+1].keys){const e=findIn(T,k,c-2,14+k.length*2);if(e>=0&&(hit<0||e<hit)){hit=e;hitI=i+1;}}
     }
-    if(hit<0&&i+2<segs.length){ // 2つ続けて聞き取れなくても、その次がはっきり聞こえたら進める
-      for(const k of segs[i+2].keys){if(k.length<4)continue;const e=findIn(T,k,c-2,20+k.length*2);if(e>=0&&(hit<0||e<hit)){hit=e;hitI=i+2;}}
+    // 2〜3つ続けて聞き取れなくても、その先の区切りが2つ続けて聞こえたら、そこまで進める
+    for(let j=i+2;hit<0&&j<=i+3&&j<segs.length;j++){
+      let e1=-1;for(const k of segs[j].keys){const e=findIn(T,k,c-2,24+k.length*3);if(e>=0&&(e1<0||e<e1))e1=e;}
+      if(e1<0)continue;
+      if(j+1<segs.length){let e2=-1;for(const k of segs[j+1].keys){const e=findIn(T,k,e1-2,10+k.length*2);if(e>=0){e2=e;break;}}if(e2<0)continue;}
+      hit=e1;hitI=j;
     }
     if(hit<0)break;
     c=hit;i=hitI+1;
