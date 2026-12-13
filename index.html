@@ -337,7 +337,8 @@ function startRec(){
   wantRec=true;restarts=0;committed='';sessText='';voiceBase=0;lastHeard=Date.now();newRec();return true;
 }
 function newRec(){
-  try{rec&&rec.abort();}catch(e){}
+  // 古い認識の後始末が新しい付け直しを呼ばないよう、合図を外してから止める
+  if(rec){rec.onend=rec.onresult=rec.onerror=rec.onstart=null;try{rec.abort();}catch(e){}}
   rec=new SR();rec.lang='ja-JP';rec.continuous=true;rec.interimResults=true;rec.maxAlternatives=1;
   rec.onstart=()=>{recAlive=true;dot('listen');};
   rec.onresult=ev=>{
@@ -364,7 +365,7 @@ function newRec(){
   };
   try{rec.start();}catch(e){dot('err');}
 }
-function stopRec(){wantRec=false;try{rec&&rec.abort();}catch(e){}rec=null;dot('');}
+function stopRec(){wantRec=false;if(rec){rec.onend=rec.onresult=rec.onerror=rec.onstart=null;try{rec.abort();}catch(e){}}rec=null;recAlive=false;dot('');}
 function restartRec(clear){if(clear){committed='';sessText='';}restarts=0;newRec();}
 // しきい値
 function thr(n){const t={loose:[1,.67,.55],normal:[1,.75,.62],strict:[1,1,.75]}[S.sens];return n<=2?t[0]:n===3?t[1]:t[2];}
@@ -446,7 +447,7 @@ function syncUI(){
   $('bMode').textContent=MODE_NAME[S.mode]+(S.mode==='timer'?' '+S.sec+'秒':'');
   if(!S.heard)$('heard').textContent=people[S.who]?people[S.who].name:'';
   $('ver').textContent='保存: '+(localStorage.getItem('pr_src_time')||'（見本のまま）')+'／'+people.length+'人';
-  $('env').textContent='音声認識: '+(SR?'あり':'なし（このブラウザでは使えません）')+'／画面を消さない機能: '+('wakeLock' in navigator?'あり':'なし（iPadの自動ロックを「なし」に）')+'／版 1213b'+(/CriOS/.test(navigator.userAgent)?'／iPad の Chrome はマイクの確認が出やすい。Safari なら設定で「許可」にでき、確認が出なくなります':'');
+  $('env').textContent='音声認識: '+(SR?'あり':'なし（このブラウザでは使えません）')+'／画面を消さない機能: '+('wakeLock' in navigator?'あり':'なし（iPadの自動ロックを「なし」に）')+'／版 1213c'+(/CriOS/.test(navigator.userAgent)?'／iPad の Chrome はマイクの確認が出やすい。Safari なら設定で「許可」にでき、確認が出なくなります':'');
 }
 document.addEventListener('keydown',e=>{
   if($('panel').style.display==='block')return;
