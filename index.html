@@ -20,7 +20,8 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);overflow:hid
 #text{position:absolute;left:0;right:0;top:0;margin:0 auto;font-weight:800;line-height:1.28;
   letter-spacing:.02em;word-break:keep-all;overflow-wrap:normal;font-feature-settings:"palt"}
 #text.mirror{transform:scaleX(-1)}
-#text.scroll{transition:transform .3s cubic-bezier(.25,.8,.3,1)}
+#text.scroll:not(.raf){transition:transform .3s cubic-bezier(.25,.8,.3,1)}
+#text.raf{will-change:transform}
 .seg{display:inline-block;white-space:nowrap;color:var(--fg);transition:color .15s}
 .seg.read{color:var(--read)}
 .seg.cur{color:var(--cur)}
@@ -137,6 +138,9 @@ body.light #bar button,body.light #bar select{background:#f4f4f4;color:#111}
     <button data-v="10">10秒</button><button data-v="12">12秒</button><button data-v="15">15秒</button><button data-v="18">18秒</button><button data-v="20">20秒</button></span></div>
   <div class="row"><label>表示</label><span class="seg-btn" id="optView">
     <button data-v="scroll">流れる（読む行を上に）</button><button data-v="fit">全文（自動で最大）</button><button data-v="page">大文字めくり</button></span></div>
+  <div class="row"><label>流れ方</label><span class="seg-btn" id="optFlow">
+    <button data-v="row">行ごと（これまで）</button><button data-v="quick">早めに送る</button><button data-v="smooth">ぬるっと流す</button></span>
+    <small>「流れる」表示のときの動き方。読み比べて選んでください</small></div>
   <div class="row"><label>文字の大きさ</label><button id="fMinus">－</button><span id="fVal"></span><button id="fPlus">＋</button>
     <small>全文は画面に収まる最大が基準。流れる・めくりは1画面の行数で決まる</small></div>
   <div class="row"><label>1画面の行数</label><span class="seg-btn" id="optLines">
@@ -184,13 +188,14 @@ body.light #bar button,body.light #bar select{background:#f4f4f4;color:#111}
 <div id="wpop">
   <div class="wrow"><span class="wl">幅</span><button id="wMinus">－</button><input type="range" id="wRange2" min="30" max="100" step="1"><button id="wPlus">＋</button><span id="wVal2"></span></div>
   <div class="wrow"><span class="wl">大きさ</span><button id="sMinus">－</button><input type="range" id="sRange" min="50" max="150" step="5"><button id="sPlus">＋</button><span id="sVal"></span></div>
-  <div class="wrow"><span class="wl">そろえ</span><span class="seg-btn" id="optAlign2"><button data-v="left">左</button><button data-v="center">中央</button></span><span style="flex:1"></span><button id="wClose">閉じる</button></div>
+  <div class="wrow"><span class="wl">そろえ</span><span class="seg-btn" id="optAlign2"><button data-v="left">左</button><button data-v="center">中央</button></span></div>
+  <div class="wrow"><span class="wl">流れ方</span><span class="seg-btn" id="optFlow2"><button data-v="row">行ごと</button><button data-v="quick">早めに送る</button><button data-v="smooth">ぬるっと</button></span><span style="flex:1"></span><button id="wClose">閉じる</button></div>
 </div>
 <script>
 'use strict';
 const NATIVE=!!window.__nativeApp; // iPad アプリの中で開いている時
 // ---------- 設定 ----------
-const DEF={mode:'voice',sec:15,view:'scroll',scale:1,align:'left',lines:4,width:100,top:2,theme:'dark',hl:1,heard:1,sens:'normal',mirror:0,who:0};
+const DEF={flow:'row',mode:'voice',sec:15,view:'scroll',scale:1,align:'left',lines:4,width:100,top:2,theme:'dark',hl:1,heard:1,sens:'normal',mirror:0,who:0};
 function lsGet(k){try{return localStorage.getItem(k);}catch(e){return null;}}
 function lsSet(k,v){try{localStorage.setItem(k,v);return true;}catch(e){return false;}}
 let S=Object.assign({},DEF);try{Object.assign(S,JSON.parse(lsGet('pr_settings')||'{}'));}catch(e){}
@@ -381,7 +386,7 @@ function render(){
   const el=$('text');el.classList.toggle('mirror',!!S.mirror);
   el.style.width=S.width+'%';el.style.paddingTop=S.top+'vh';el.style.textAlign=S.align==='center'?'center':'left';
   el.style.paddingLeft=el.style.paddingRight=(S.width>=100?'2vw':'0');
-  el.classList.toggle('scroll',S.view==='scroll');
+  el.classList.toggle('scroll',S.view==='scroll');el.classList.toggle('raf',S.view==='scroll'&&S.flow!=='row');
   const box=stageBox();
   el.style.paddingBottom=(S.view==='scroll'?box.h:0)+'px';
   if(S.view==='fit'){
@@ -408,7 +413,7 @@ function render(){
   rowTops=[];{const sp=[...el.querySelectorAll('.seg')];let start=null,first=0;
     for(let i=0;i<=sp.length;i++){const t=i<sp.length?sp[i].offsetTop:Infinity;
       if(start===null||t>start+fontPx*0.6){if(start!==null){const m=Math.min(...sp.slice(first,i).map(x=>x.offsetTop));for(let k=first;k<i;k++)rowTops[k]=m;}start=t;first=i;}}}
-  lastTy=-1;
+  lastTy=-1;buildRows();
   paint(true);
   $('fVal').textContent=Math.round(S.scale*100)+'%（'+fontPx+'px）';
 }
@@ -437,6 +442,7 @@ function paint(instant){
     spans.forEach((sp,i)=>sp.style.display=(i>=from&&i<to)?'':'none');
     el.querySelectorAll('.br').forEach(b=>{const prev=b.previousElementSibling;b.style.display=prev&&prev.style.display==='none'?'none':'';});
   }
+  if(S.view==='scroll'&&S.flow!=='row'){motionPaint(instant);$('done').style.display=readN>=segs.length&&segs.length?'block':'none';return;}
   // 流れる：今読む行を画面の上（レンズのすぐ下）に送る
   let ty=0;
   if(S.view==='scroll'&&spans.length&&rowTops.length===spans.length){
@@ -452,11 +458,92 @@ function paint(instant){
   else setTf(ty);
   $('done').style.display=readN>=segs.length&&segs.length?'block':'none';
 }
+// ---------- 流れ方：「早めに送る」「ぬるっと流す」（1コマごとに位置を計算して動かす） ----------
+// 位置は「何文字目まで来たか」で持つので、画面を回して組み直しても位置がずれない
+let rowY=[],rowH=[],rowStartC=[],rowChars=[],segRow=[],segC=[0],totC=0;
+let mY=0,mV=0,mC=0,mCV=0,mRAF=0,mLast=0,mSegs=null,mLastRead=0,rateCPS=4,rateHist=[];
+function buildRows(){
+  rowY=[];rowH=[];rowStartC=[];rowChars=[];segRow=[];segC=[0];totC=0;
+  if(!rowTops.length||rowTops.length!==segs.length)return;
+  const base=rowTops[0];let c=0;
+  for(let i=0;i<segs.length;i++){
+    const y=rowTops[i]-base;
+    if(!rowY.length||y>rowY[rowY.length-1]+1){rowY.push(y);rowStartC.push(c);rowChars.push(0);}
+    const r=rowY.length-1;segRow[i]=r;segC[i]=c;const n=Math.max(1,norm(segs[i].surf).length);rowChars[r]+=n;c+=n;
+  }
+  totC=c;segC[segs.length]=c;
+  for(let r=0;r<rowY.length;r++)rowH[r]=r+1<rowY.length?rowY[r+1]-rowY[r]:(r>0?rowH[r-1]:fontPx*1.28);
+}
+const RH=()=>rowH[0]||fontPx*1.28;
+// ぬるっと：その文字の位置で、読んでいる行が上から 0.9行 → 0行 へ少しずつ上がる
+function yOfC(c){
+  if(!rowY.length)return 0;
+  let r=0;while(r+1<rowY.length&&rowStartC[r+1]<=c)r++;
+  const f=Math.min(1,Math.max(0,(c-rowStartC[r])/Math.max(1,rowChars[r])));
+  return rowY[r]+f*rowH[r]-0.9*RH();
+}
+// 早めに送る：読む行を上から 0.35行 に置き、行の最後の区切りに入ったら 0.4行 先に送り始める
+function quickY(){
+  if(!rowY.length||!segs.length)return 0;
+  const at=Math.min(Math.max(curI,readN),segs.length-1);const r=segRow[at];let y=rowY[r];
+  const last=at+1>=segs.length||segRow[at+1]!==r,first=at===0||segRow[at-1]!==r;
+  if(readN<segs.length&&last&&!first&&r+1<rowY.length)y+=0.4*rowH[r];
+  return y-0.35*RH();
+}
+function recC(){const n=Math.min(segs.length,Math.max(readN,S.mode==='voice'&&running?voiceTarget:0));return segC[n]||0;}
+function applyTf(v){const el=$('text');el.style.transform='translateY('+(-v).toFixed(1)+'px)'+(S.mirror?' scaleX(-1)':'');}
+function motionReset(){mC=recC();mCV=0;mV=0;rateHist=[];mY=S.flow==='quick'?quickY():yOfC(mC);if(S.view==='scroll'&&S.flow!=='row')applyTf(mY);}
+function motionPaint(instant){
+  const back=readN<mLastRead;mLastRead=readN;
+  if(segs!==mSegs){mSegs=segs;mC=recC();mCV=0;}
+  if(back){mC=recC();mCV=0;}
+  if(instant||back){mC=Math.min(mC,totC);mY=S.flow==='quick'?quickY():yOfC(mC);mV=0;applyTf(mY);}
+  if(!mRAF){mLast=0;mRAF=requestAnimationFrame(motionTick);}
+}
+function motionTick(t){
+  mRAF=0;
+  if(S.view!=='scroll'||S.flow==='row')return;
+  const dt=mLast?Math.min(.05,(t-mLast)/1000):0;mLast=t;
+  let more=running;
+  if(S.flow==='quick'){
+    // 行き過ぎない「ばね」（臨界減衰・0.5秒）
+    const ty=quickY(),w=2*Math.PI/0.5,x0=mY-ty,v0=mV,e=Math.exp(-w*dt);
+    const x=(x0+(v0+w*x0)*dt)*e;mV=(v0-w*(v0+w*x0)*dt)*e;mY=ty+x;
+    if(Math.abs(x)<0.3&&Math.abs(mV)<3){mY=ty;mV=0;}else more=true;
+  }else{
+    const now=Date.now(),cr=recC();
+    if(S.mode==='voice'&&running){
+      // 話す速さ（1秒に何文字）を、聞き取れた位置の進み方から測る
+      if(!rateHist.length||rateHist[rateHist.length-1].c!==cr){rateHist.push({t:now,c:cr});while(rateHist.length>2&&now-rateHist[1].t>4000)rateHist.shift();
+        const o=rateHist[0];if(now-o.t>1200&&cr>o.c){const r=(cr-o.c)/((now-o.t)/1000);rateCPS=Math.min(6,Math.max(2.5,rateCPS*0.6+r*0.4));}}
+      const speaking=takeT0>0&&now-lastHeard<700;
+      const ct=Math.min(totC,cr+(speaking?Math.min(3,rateCPS*0.6):0)); // 聞き取りの遅れぶんだけ先回り（最大3字）
+      const rc=rowChars[segRow[Math.min(readN,segs.length-1)]]||12,dz=0.25*rc,err=ct-mC;
+      let vt;
+      if(!speaking||mC>=totC)vt=0;                       // 黙ったら止める・最後で止める
+      else if(err>dz)vt=rateCPS*Math.min(1.7,1+0.7*(err-dz)/(0.5*rc)); // 遅れたら最大1.7倍まで速く
+      else if(err<-0.8*rc)vt=0;                           // 進みすぎたら止まって待つ（戻らない）
+      else if(err<-dz)vt=rateCPS*0.4;
+      else vt=rateCPS;
+      mCV+=(vt-mCV)*(1-Math.exp(-dt/(vt<mCV?0.25:0.3)));
+      mC=Math.min(totC,mC+Math.max(0,mCV)*dt);
+      more=true;
+    }else{
+      // 時間・手動：読んだ位置へ「ばね」で
+      const w=2*Math.PI/0.6,x0=mC-cr,v0=mCV,e=Math.exp(-w*dt);
+      const x=(x0+(v0+w*x0)*dt)*e;mCV=(v0-w*(v0+w*x0)*dt)*e;mC=cr+x;
+      if(Math.abs(x)<0.05&&Math.abs(mCV)<0.1){mC=cr;mCV=0;}else more=true;
+    }
+    mY=yOfC(mC);
+  }
+  applyTf(mY);
+  if(more)mRAF=requestAnimationFrame(motionTick);
+}
 function setPos(n,cur){readN=Math.max(0,Math.min(n,segs.length));curI=(cur===undefined)?(readN<segs.length?readN:-1):cur;paint();
   if(readN>=segs.length&&segs.length&&takeT0&&!takeEnd){takeEnd=Date.now();drawClock();}}
 // ---------- 話し始めから話し終わりまでの時計 ----------
 let takeT0=0,takeEnd=0,clockT=null,heardAt=0;
-function clockReset(){heardAt=0;takeT0=0;takeEnd=0;clearInterval(clockT);clockT=null;drawClock();}
+function clockReset(){if(typeof motionReset==='function')try{motionReset();}catch(e){}heardAt=0;takeT0=0;takeEnd=0;clearInterval(clockT);clockT=null;drawClock();}
 function clockStart(){if(takeT0)return;takeT0=Date.now();takeEnd=0;clearInterval(clockT);clockT=setInterval(drawClock,100);drawClock();}
 function drawClock(){
   const el=$('clock'),m=$('meter');const tgt=S.sec||15;
@@ -642,7 +729,7 @@ $('bSave').onclick=()=>{let v=$('src').value;const lm=v.match(/#src=([A-Za-z0-9_
   if(!parseScripts(v).filter(p=>p.lines.length).length){showMsg('セリフが1人分もありません。「# 名前」の行と、その下にセリフを書いてください');return;}storeSrc(v);
   $('panel').style.display='none';loadPeople();render();syncUI();openHome();};
 function bindSeg(id,key,num){$(id).querySelectorAll('button').forEach(b=>b.onclick=()=>{S[key]=num?+b.dataset.v:b.dataset.v;save();syncUI();render();});}
-bindSeg('optMode','mode');bindSeg('optSec','sec',1);bindSeg('optView','view');bindSeg('optLines','lines',1);
+bindSeg('optFlow','flow');bindSeg('optFlow2','flow');bindSeg('optMode','mode');bindSeg('optSec','sec',1);bindSeg('optView','view');bindSeg('optLines','lines',1);
 bindSeg('optTop','top',1);bindSeg('optAlign','align');bindSeg('optAlign2','align');bindSeg('optTheme','theme');bindSeg('optHl','hl',1);bindSeg('optHeard','heard',1);bindSeg('optSens','sens');bindSeg('optMirror','mirror',1);
 function setScale(v){S.scale=Math.max(.5,Math.min(1.5,Math.round(v*20)/20));save();$('sRange').value=Math.round(S.scale*100);$('sVal').textContent=Math.round(S.scale*100)+'%';render();}
 $('fMinus').onclick=()=>setScale(S.scale-.05);$('fPlus').onclick=()=>setScale(S.scale+.05);
@@ -655,14 +742,14 @@ $('bWidth').onclick=()=>{const p=$('wpop');p.style.display=p.style.display==='fl
 $('wClose').onclick=()=>{$('wpop').style.display='none';};
 function syncUI(){
   drawClock();$('sRange').value=Math.round(S.scale*100);$('sVal').textContent=Math.round(S.scale*100)+'%';
-  const m={optAlign:'align',optAlign2:'align',optMode:'mode',optSec:'sec',optView:'view',optLines:'lines',optTop:'top',optTheme:'theme',optHl:'hl',optHeard:'heard',optSens:'sens',optMirror:'mirror'};
+  const m={optFlow:'flow',optFlow2:'flow',optAlign:'align',optAlign2:'align',optMode:'mode',optSec:'sec',optView:'view',optLines:'lines',optTop:'top',optTheme:'theme',optHl:'hl',optHeard:'heard',optSens:'sens',optMirror:'mirror'};
   for(const id in m)$(id).querySelectorAll('button').forEach(b=>b.classList.toggle('on',String(S[m[id]])===b.dataset.v));
   $('wRange').value=$('wRange2').value=S.width;$('wVal').textContent=$('wVal2').textContent=S.width+'%';
   $('bMode').textContent=MODE_NAME[S.mode]+(S.mode==='timer'?' '+S.sec+'秒':'');
   if(!S.heard)$('heard').textContent=people[S.who]?people[S.who].name:'';
   $('ver').textContent='保存: '+(lsGet('pr_src_time')||'（見本のまま）')+'／'+people.length+'人';
-  if(NATIVE){$('env').textContent='iPad アプリ版（音声認識は iPad 本体の機能・画面は消えません）／版 1213l';}else
-  $('env').textContent='音声認識: '+(SR?'あり':'なし（このブラウザでは使えません）')+'／画面を消さない機能: '+('wakeLock' in navigator?'あり':'なし（iPadの自動ロックを「なし」に）')+'／版 1213l'+(/CriOS/.test(navigator.userAgent)?'／iPad の Chrome はマイクの確認が出やすい。Safari なら設定で「許可」にでき、確認が出なくなります':'');
+  if(NATIVE){$('env').textContent='iPad アプリ版（音声認識は iPad 本体の機能・画面は消えません）／版 1213m';}else
+  $('env').textContent='音声認識: '+(SR?'あり':'なし（このブラウザでは使えません）')+'／画面を消さない機能: '+('wakeLock' in navigator?'あり':'なし（iPadの自動ロックを「なし」に）')+'／版 1213m'+(/CriOS/.test(navigator.userAgent)?'／iPad の Chrome はマイクの確認が出やすい。Safari なら設定で「許可」にでき、確認が出なくなります':'');
 }
 document.addEventListener('keydown',e=>{
   if($('panel').style.display==='block'||$('home').style.display==='block'||$('ed').style.display==='block')return;

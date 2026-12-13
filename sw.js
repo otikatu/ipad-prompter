@@ -1,4 +1,4 @@
-const V='pr-1213l';
+const V='pr-1213m';
 const MUST=['./','index.html'];const EXTRA=['manifest.json','icon.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(V).then(async c=>{
   await c.addAll(MUST); // 画面に要る物だけは必ず入れる
