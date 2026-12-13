@@ -16,7 +16,7 @@ body.light{--bg:#fff;--fg:#000;--cur:#0047c8;--read:#a0a0a0;--bar:rgba(225,225,2
 html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);overflow:hidden;
   font-family:"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;
   -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:manipulation}
-#stage{position:fixed;left:0;right:0;top:0;bottom:var(--barh,64px);overflow:hidden}
+#stage{position:fixed;left:env(safe-area-inset-left,0px);right:env(safe-area-inset-right,0px);top:0;bottom:calc(var(--barh,64px) + env(safe-area-inset-bottom,0px));overflow:hidden}
 #text{position:absolute;left:0;right:0;top:0;margin:0 auto;font-weight:800;line-height:1.28;
   letter-spacing:.02em;word-break:keep-all;overflow-wrap:normal;font-feature-settings:"palt"}
 #text.mirror{transform:scaleX(-1)}
@@ -30,7 +30,7 @@ ruby rt{font-size:.38em;font-weight:700;letter-spacing:0}
 #count{position:fixed;inset:0;display:none;align-items:flex-start;justify-content:center;
   padding-top:6vh;font-size:30vh;font-weight:900;color:var(--cur);pointer-events:none}
 #bar{position:fixed;left:0;right:0;bottom:0;height:var(--barh,64px);background:var(--bar);color:var(--barfg);
-  display:flex;align-items:center;gap:8px;padding:0 10px env(safe-area-inset-bottom);font-size:17px;z-index:5}
+  display:flex;align-items:center;gap:8px;padding:0 max(10px,env(safe-area-inset-right)) env(safe-area-inset-bottom) max(10px,env(safe-area-inset-left));height:calc(var(--barh,64px) + env(safe-area-inset-bottom,0px));font-size:17px;z-index:5}
 #bar.dim{opacity:.35}
 #bar button,#bar select,#panel button,#panel select{font:inherit;font-size:17px;padding:8px 12px;border-radius:9px;border:1px solid #777;
   background:#2c2c2c;color:#eee;min-height:44px}
@@ -47,6 +47,10 @@ body.light #bar button,body.light #bar select{background:#f4f4f4;color:#111}
 #panel textarea{width:100%;height:34vh;font-size:18px;line-height:1.5;background:#111;color:#fff;border:1px solid #666;border-radius:8px;padding:10px}
 #panel .seg-btn button.on{background:#c9a400;color:#000}
 #panel small{color:#999}
+#wpop{position:fixed;left:50%;bottom:calc(var(--barh,64px) + env(safe-area-inset-bottom,0px) + 10px);transform:translateX(-50%);background:var(--bar);color:var(--barfg);
+  border-radius:14px;padding:10px 14px;display:none;align-items:center;gap:12px;z-index:8;font-size:18px}
+#wpop input{width:42vw;height:40px}
+#wpop button{font:inherit;padding:8px 16px;border-radius:9px;border:1px solid #777;background:#2c2c2c;color:#eee;min-height:44px;min-width:52px}
 #msg{position:fixed;left:50%;top:40%;transform:translate(-50%,-50%);background:rgba(200,30,30,.95);color:#fff;
   padding:16px 22px;border-radius:12px;font-size:20px;display:none;z-index:20;max-width:80vw;text-align:center}
 </style>
@@ -60,6 +64,7 @@ body.light #bar button,body.light #bar select{background:#f4f4f4;color:#111}
   <button id="bStart">▶ 開始</button>
   <button id="bReset">⟲ 先頭</button>
   <button id="bMode">音声</button>
+  <button id="bWidth">↔ 幅</button>
   <span class="grow" id="heard"></span>
   <button id="bSet">設定</button>
 </div>
@@ -75,8 +80,8 @@ body.light #bar button,body.light #bar select{background:#f4f4f4;color:#111}
     <small>全文は画面に収まる最大が基準。めくりは1画面の行数で決まる</small></div>
   <div class="row"><label>めくりの行数</label><span class="seg-btn" id="optLines">
     <button data-v="2">2行</button><button data-v="3">3行</button><button data-v="4">4行</button></span></div>
-  <div class="row"><label>文字の横幅</label><span class="seg-btn" id="optWidth">
-    <button data-v="100">いっぱい</button><button data-v="85">85%</button><button data-v="70">70%</button></span></div>
+  <div class="row"><label>文字の横幅</label><input type="range" id="wRange" min="30" max="100" step="1" style="width:40vw"><span id="wVal"></span>
+    <small>画面の「↔ 幅」ボタンからも変えられます</small></div>
   <div class="row"><label>上の余白</label><span class="seg-btn" id="optTop">
     <button data-v="0">なし</button><button data-v="2">少し</button><button data-v="6">多め</button></span></div>
   <div class="row"><label>色</label><span class="seg-btn" id="optTheme">
@@ -97,6 +102,7 @@ body.light #bar button,body.light #bar select{background:#f4f4f4;color:#111}
   <div class="row"><small id="env"></small></div>
 </div>
 <div id="msg"></div>
+<div id="wpop"><button id="wMinus">－</button><input type="range" id="wRange2" min="30" max="100" step="1"><button id="wPlus">＋</button><span id="wVal2"></span><button id="wClose">閉じる</button></div>
 <script>
 'use strict';
 // ---------- 設定 ----------
@@ -243,7 +249,7 @@ function render(){
   document.body.classList.toggle('nohl',!S.hl);
   const el=$('text');el.classList.toggle('mirror',!!S.mirror);
   el.style.width=S.width+'%';el.style.paddingTop=S.top+'vh';
-  el.style.paddingLeft=el.style.paddingRight=(S.width===100?'2.2vw':'0');
+  el.style.paddingLeft=el.style.paddingRight=(S.width>=100?'2vw':'0');
   const box=stageBox();
   if(S.view==='fit'){
     const html=segs.map(segHTML).join('');
@@ -437,17 +443,24 @@ $('bClose').onclick=()=>{$('panel').style.display='none';};
 $('bSave').onclick=()=>{SRC=$('src').value;localStorage.setItem('pr_src',SRC);localStorage.setItem('pr_src_time',new Date().toLocaleString('ja-JP'));
   $('panel').style.display='none';loadPeople();render();syncUI();};
 function bindSeg(id,key,num){$(id).querySelectorAll('button').forEach(b=>b.onclick=()=>{S[key]=num?+b.dataset.v:b.dataset.v;save();syncUI();render();});}
-bindSeg('optMode','mode');bindSeg('optSec','sec',1);bindSeg('optView','view');bindSeg('optLines','lines',1);bindSeg('optWidth','width',1);
+bindSeg('optMode','mode');bindSeg('optSec','sec',1);bindSeg('optView','view');bindSeg('optLines','lines',1);
 bindSeg('optTop','top',1);bindSeg('optTheme','theme');bindSeg('optHl','hl',1);bindSeg('optHeard','heard',1);bindSeg('optSens','sens');bindSeg('optMirror','mirror',1);
 $('fMinus').onclick=()=>{S.scale=Math.max(.5,+(S.scale-.05).toFixed(2));save();render();};
 $('fPlus').onclick=()=>{S.scale=Math.min(1.6,+(S.scale+.05).toFixed(2));save();render();};
+function setWidth(v){S.width=Math.max(30,Math.min(100,Math.round(v)));save();
+  $('wRange').value=$('wRange2').value=S.width;$('wVal').textContent=$('wVal2').textContent=S.width+'%';render();}
+$('wRange').oninput=e=>setWidth(+e.target.value);$('wRange2').oninput=e=>setWidth(+e.target.value);
+$('wMinus').onclick=()=>setWidth(S.width-5);$('wPlus').onclick=()=>setWidth(S.width+5);
+$('bWidth').onclick=()=>{const p=$('wpop');p.style.display=p.style.display==='flex'?'none':'flex';setWidth(S.width);dimBar();};
+$('wClose').onclick=()=>{$('wpop').style.display='none';};
 function syncUI(){
-  const m={optMode:'mode',optSec:'sec',optView:'view',optLines:'lines',optWidth:'width',optTop:'top',optTheme:'theme',optHl:'hl',optHeard:'heard',optSens:'sens',optMirror:'mirror'};
+  const m={optMode:'mode',optSec:'sec',optView:'view',optLines:'lines',optTop:'top',optTheme:'theme',optHl:'hl',optHeard:'heard',optSens:'sens',optMirror:'mirror'};
   for(const id in m)$(id).querySelectorAll('button').forEach(b=>b.classList.toggle('on',String(S[m[id]])===b.dataset.v));
+  $('wRange').value=$('wRange2').value=S.width;$('wVal').textContent=$('wVal2').textContent=S.width+'%';
   $('bMode').textContent=MODE_NAME[S.mode]+(S.mode==='timer'?' '+S.sec+'秒':'');
   if(!S.heard)$('heard').textContent=people[S.who]?people[S.who].name:'';
   $('ver').textContent='保存: '+(localStorage.getItem('pr_src_time')||'（見本のまま）')+'／'+people.length+'人';
-  $('env').textContent='音声認識: '+(SR?'あり':'なし（このブラウザでは使えません）')+'／画面を消さない機能: '+('wakeLock' in navigator?'あり':'なし（iPadの自動ロックを「なし」に）')+'／版 1213c'+(/CriOS/.test(navigator.userAgent)?'／iPad の Chrome はマイクの確認が出やすい。Safari なら設定で「許可」にでき、確認が出なくなります':'');
+  $('env').textContent='音声認識: '+(SR?'あり':'なし（このブラウザでは使えません）')+'／画面を消さない機能: '+('wakeLock' in navigator?'あり':'なし（iPadの自動ロックを「なし」に）')+'／版 1213d'+(/CriOS/.test(navigator.userAgent)?'／iPad の Chrome はマイクの確認が出やすい。Safari なら設定で「許可」にでき、確認が出なくなります':'');
 }
 document.addEventListener('keydown',e=>{
   if($('panel').style.display==='block')return;
