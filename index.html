@@ -55,7 +55,8 @@ body.light #bar button,body.light #bar select{background:#f4f4f4;color:#111}
 #home{position:fixed;inset:0;z-index:9;background:#0d0d0d;color:#eee;overflow:auto;display:none;
   padding:max(14px,env(safe-area-inset-top)) max(18px,env(safe-area-inset-right)) 40px max(18px,env(safe-area-inset-left))}
 #home .htop{display:flex;align-items:center;gap:14px;margin-bottom:8px}
-#home .ht{font-size:26px;font-weight:800;flex:1}
+#home .ht{font-size:26px;font-weight:800;flex:1 1 auto;white-space:nowrap}
+#home .htop{flex-wrap:wrap}
 #home #hnow{font-size:18px;color:#aaa}
 #home button{font:inherit;font-size:17px;padding:8px 14px;border-radius:9px;border:1px solid #777;background:#2c2c2c;color:#eee;min-height:44px}
 #home h3{font-size:22px;margin:22px 0 8px;color:#bbb;border-bottom:1px solid #333;padding-bottom:6px}
@@ -81,6 +82,19 @@ body.light #bar button,body.light #bar select{background:#f4f4f4;color:#111}
 #ed button.pri{background:#c9a400;color:#000;border-color:#c9a400;font-weight:700}
 #ed button.del{background:#5a1b1b;border-color:#a33}
 #ed small{color:#999}
+@media (max-width:720px){
+  #home .ht{font-size:22px}
+  #home .htop button{font-size:15px;padding:6px 10px}
+  #home .item{font-size:21px;gap:10px;padding:12px 14px}
+  #home .item .main{flex-direction:column;align-items:flex-start;gap:4px}
+  #home .item .tm{min-width:0;font-size:17px}
+  #home .item .pl{max-width:none;text-align:left;font-size:15px}
+  #home .item .ed{font-size:15px;padding:8px 10px}
+  #whoName,#bar .grow{display:none}
+  #bar{gap:5px}
+  #bar button{font-size:14px;padding:6px 8px}
+  #ed .row>label{min-width:4.5em}
+}
 #msg{position:fixed;left:50%;top:40%;transform:translate(-50%,-50%);background:rgba(200,30,30,.95);color:#fff;
   padding:16px 22px;border-radius:12px;font-size:20px;display:none;z-index:20;max-width:80vw;text-align:center}
 </style>
@@ -563,7 +577,7 @@ function syncUI(){
   $('bMode').textContent=MODE_NAME[S.mode]+(S.mode==='timer'?' '+S.sec+'秒':'');
   if(!S.heard)$('heard').textContent=people[S.who]?people[S.who].name:'';
   $('ver').textContent='保存: '+(localStorage.getItem('pr_src_time')||'（見本のまま）')+'／'+people.length+'人';
-  $('env').textContent='音声認識: '+(SR?'あり':'なし（このブラウザでは使えません）')+'／画面を消さない機能: '+('wakeLock' in navigator?'あり':'なし（iPadの自動ロックを「なし」に）')+'／版 1213f'+(/CriOS/.test(navigator.userAgent)?'／iPad の Chrome はマイクの確認が出やすい。Safari なら設定で「許可」にでき、確認が出なくなります':'');
+  $('env').textContent='音声認識: '+(SR?'あり':'なし（このブラウザでは使えません）')+'／画面を消さない機能: '+('wakeLock' in navigator?'あり':'なし（iPadの自動ロックを「なし」に）')+'／版 1213g'+(/CriOS/.test(navigator.userAgent)?'／iPad の Chrome はマイクの確認が出やすい。Safari なら設定で「許可」にでき、確認が出なくなります':'');
 }
 document.addEventListener('keydown',e=>{
   if($('panel').style.display==='block'||$('home').style.display==='block'||$('ed').style.display==='block')return;
@@ -614,6 +628,22 @@ $('eDel').onclick=()=>{if(edIdx<0)return;const p=people[edIdx];
   storeSrc(serialize(arr));S.who=0;save();closeEd();loadPeople();syncUI();render();openHome();};
 $('bEdit').onclick=()=>openEd(S.who,'prompt');
 $('hAdd').onclick=()=>{$('home').style.display='none';openEd(-1,'home');};
+// ---------- リンクからセリフを読み込む（# 以降はサーバーに送られない） ----------
+(function(){
+  const h=location.hash;if(!h.startsWith('#src='))return;
+  try{
+    const b64=h.slice(5).replace(/-/g,'+').replace(/_/g,'/');
+    const bin=atob(b64);const bytes=Uint8Array.from(bin,c=>c.charCodeAt(0));
+    const txt=new TextDecoder().decode(bytes);
+    const n=parseScripts(txt).length;
+    history.replaceState(null,'',location.pathname);
+    if(n&&confirm(n+'人分のセリフを読み込みます。いまのセリフは置き換わります。よろしいですか？')){
+      storeSrc(txt);S.who=0;save();loadPeople();syncUI();render();openHome();showMsg(n+'人分を読み込みました');
+      $('msg').style.background='rgba(30,130,60,.95)';setTimeout(()=>$('msg').style.background='',4600);
+    }
+  }catch(e){showMsg('リンクからの読み込みに失敗しました');}
+})();
+
 
 $('hSet').onclick=()=>{$('home').style.display='none';$('bSet').click();};
 if('serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('sw.js').catch(()=>{});
