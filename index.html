@@ -188,6 +188,7 @@ body.light #bar button,body.light #bar select{background:#f4f4f4;color:#111}
 </div>
 <script>
 'use strict';
+const NATIVE=!!window.__nativeApp; // iPad アプリの中で開いている時
 // ---------- 設定 ----------
 const DEF={mode:'voice',sec:15,view:'scroll',scale:1,align:'left',lines:4,width:100,top:2,theme:'dark',hl:1,heard:1,sens:'normal',mirror:0,who:0};
 function lsGet(k){try{return localStorage.getItem(k);}catch(e){return null;}}
@@ -536,7 +537,7 @@ function newRec(){
     // 最後まで読み終わっていたら付け直さない（⟲先頭で再開）
     if(wantRec&&running&&readN>=segs.length){dot('wait');$('heard').textContent='（読み終わり。⟲先頭で次のテイク）';return;}
     // しばらく声がなくて切れた時は付け直さない（付け直すたびにマイクの確認が出るため）。⟲先頭で再開
-    if(wantRec&&running&&Date.now()-lastHeard>8000){dot('wait');$('heard').textContent='（待機中。⟲先頭 を押すと聞き取りを再開）';return;}
+    if(!NATIVE&&wantRec&&running&&Date.now()-lastHeard>8000){dot('wait');$('heard').textContent='（待機中。⟲先頭 を押すと聞き取りを再開）';return;}
     if(wantRec&&running&&netErrs>=3){dot('err');$('heard').textContent='（電波が不安定で音声認識が使えません。「時間」か「手動」に）';showMsg('電波が不安定で音声認識が使えません。\n「時間」か「手動」に切り替えてください。');return;}
     if(wantRec&&running){
       if(restarts++<30){dot('wait');clearTimeout(restartT);restartT=setTimeout(()=>{if(wantRec&&running)newRec();},netErrs?1500:200);}
@@ -636,7 +637,9 @@ $('bClose').onclick=()=>{$('panel').style.display='none';};
 $('bUndo').onclick=()=>{const prev=lsGet('pr_src_prev');if(!prev){showMsg('戻せる控えがありません');return;}
   if(!confirm('1つ前に保存したセリフ（'+parseScripts(prev).length+'人分）に戻しますか？'))return;
   storeSrc(prev);S.who=0;save();$('panel').style.display='none';loadPeople();render();syncUI();openHome();showMsg('1つ前に戻しました',1);};
-$('bSave').onclick=()=>{if(!parseScripts($('src').value).filter(p=>p.lines.length).length){showMsg('セリフが1人分もありません。「# 名前」の行と、その下にセリフを書いてください');return;}storeSrc($('src').value);
+$('bSave').onclick=()=>{let v=$('src').value;const lm=v.match(/#src=([A-Za-z0-9_%\-]+)/);
+  if(lm){try{v=decodeSrc(lm[1]);$('src').value=v;}catch(e){showMsg('リンクからセリフを読み取れませんでした');return;}}
+  if(!parseScripts(v).filter(p=>p.lines.length).length){showMsg('セリフが1人分もありません。「# 名前」の行と、その下にセリフを書いてください');return;}storeSrc(v);
   $('panel').style.display='none';loadPeople();render();syncUI();openHome();};
 function bindSeg(id,key,num){$(id).querySelectorAll('button').forEach(b=>b.onclick=()=>{S[key]=num?+b.dataset.v:b.dataset.v;save();syncUI();render();});}
 bindSeg('optMode','mode');bindSeg('optSec','sec',1);bindSeg('optView','view');bindSeg('optLines','lines',1);
@@ -658,7 +661,8 @@ function syncUI(){
   $('bMode').textContent=MODE_NAME[S.mode]+(S.mode==='timer'?' '+S.sec+'秒':'');
   if(!S.heard)$('heard').textContent=people[S.who]?people[S.who].name:'';
   $('ver').textContent='保存: '+(lsGet('pr_src_time')||'（見本のまま）')+'／'+people.length+'人';
-  $('env').textContent='音声認識: '+(SR?'あり':'なし（このブラウザでは使えません）')+'／画面を消さない機能: '+('wakeLock' in navigator?'あり':'なし（iPadの自動ロックを「なし」に）')+'／版 1213k'+(/CriOS/.test(navigator.userAgent)?'／iPad の Chrome はマイクの確認が出やすい。Safari なら設定で「許可」にでき、確認が出なくなります':'');
+  if(NATIVE){$('env').textContent='iPad アプリ版（音声認識は iPad 本体の機能・画面は消えません）／版 1213l';}else
+  $('env').textContent='音声認識: '+(SR?'あり':'なし（このブラウザでは使えません）')+'／画面を消さない機能: '+('wakeLock' in navigator?'あり':'なし（iPadの自動ロックを「なし」に）')+'／版 1213l'+(/CriOS/.test(navigator.userAgent)?'／iPad の Chrome はマイクの確認が出やすい。Safari なら設定で「許可」にでき、確認が出なくなります':'');
 }
 document.addEventListener('keydown',e=>{
   if($('panel').style.display==='block'||$('home').style.display==='block'||$('ed').style.display==='block')return;
@@ -712,12 +716,15 @@ $('eDel').onclick=()=>{if(edIdx<0)return;const p=people[edIdx];
 $('bEdit').onclick=()=>openEd(S.who,'prompt');
 $('hAdd').onclick=()=>{$('home').style.display='none';openEd(-1,'home');};
 // ---------- リンクからセリフを読み込む（# 以降はサーバーに送られない） ----------
+function decodeSrc(enc){
+  const raw=decodeURIComponent(enc).replace(/-/g,'+').replace(/_/g,'/').replace(/\s/g,'');const b64=raw+'='.repeat((4-raw.length%4)%4);
+  const bin=atob(b64);const bytes=Uint8Array.from(bin,c=>c.charCodeAt(0));
+  return new TextDecoder('utf-8',{fatal:true}).decode(bytes);
+}
 function importFromHash(){
   const h=location.hash;if(!h.startsWith('#src='))return;
   try{
-    const raw=decodeURIComponent(h.slice(5)).replace(/-/g,'+').replace(/_/g,'/').replace(/\s/g,'');const b64=raw+'='.repeat((4-raw.length%4)%4);
-    const bin=atob(b64);const bytes=Uint8Array.from(bin,c=>c.charCodeAt(0));
-    const txt=new TextDecoder('utf-8',{fatal:true}).decode(bytes);
+    const txt=decodeSrc(h.slice(5));
     const n=parseScripts(txt).length;
     history.replaceState(null,'',location.pathname+location.search);
     if(!n){showMsg('リンクの中に読み込めるセリフがありません');return;}
@@ -729,7 +736,7 @@ function importFromHash(){
 importFromHash();window.addEventListener('hashchange',importFromHash);
 // ---------- 今のセリフをリンクにして、別の端末へ送る ----------
 function makeLink(){const bytes=new TextEncoder().encode(SRC);let bin='';bytes.forEach(b=>bin+=String.fromCharCode(b));
-  return location.origin+location.pathname+'#src='+btoa(bin).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');}
+  return (NATIVE?'https://otikatu.github.io/ipad-prompter/':location.origin+location.pathname)+'#src='+btoa(bin).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');}
 $('hShare').onclick=async()=>{
   if(!lsGet('pr_src')){showMsg('まだセリフが入っていません');return;}
   const url=makeLink(),n=people.filter(p=>p.lines.length).length;
