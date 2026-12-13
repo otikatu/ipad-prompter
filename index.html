@@ -586,6 +586,7 @@ function follow(T){
     c=hit;i=hitI+1;
   }
   if(i>voiceStartI&&!takeT0){clockStart();const back=Date.now()-heardAt;takeT0=Date.now()-(back<3000?back:800);drawClock();}
+  if(i>=segs.length&&takeT0&&!takeEnd){takeEnd=Date.now();drawClock();} // 言い終わった時刻（表示が追いつくのを待たない）
   voiceTarget=Math.max(voiceTarget,i);
   const n=Math.min(i,readN+2); // 1回に2つより多くは進めない（残りは少しずつ追いつく）
   if(n>readN||curI<0){setPos(Math.max(n,readN));}
