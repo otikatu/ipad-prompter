@@ -27,7 +27,14 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);overflow:hid
 body.nohl .seg,body.nohl .seg.read,body.nohl .seg.cur{color:var(--fg)}
 ruby rt{font-size:.38em;font-weight:700;letter-spacing:0}
 .br{display:block;height:0}
-#done{position:absolute;right:2vw;bottom:1vh;font-size:28px;color:var(--read);display:none}
+#done{position:absolute;right:2vw;bottom:calc(1vh + 34px);font-size:28px;color:var(--read);display:none}
+#clock{position:fixed;right:max(14px,env(safe-area-inset-right));bottom:calc(var(--barh,64px) + env(safe-area-inset-bottom,0px) + 10px);
+  font-size:26px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--read);background:rgba(0,0,0,.55);padding:2px 12px;border-radius:10px;z-index:4;pointer-events:none}
+body.light #clock{background:rgba(255,255,255,.7)}
+#clock.run{color:#7fdc8a}#clock.over{color:#ffa94d}#clock.fin{color:var(--fg)}
+#meter{position:fixed;left:0;right:0;bottom:calc(var(--barh,64px) + env(safe-area-inset-bottom,0px));height:6px;background:rgba(128,128,128,.25);z-index:4;pointer-events:none}
+#meter>i{display:block;height:100%;width:0;background:#3ecf5a}
+#meter.over>i{background:#ff922b}
 #count{position:fixed;inset:0;display:none;align-items:flex-start;justify-content:center;
   padding-top:6vh;font-size:30vh;font-weight:900;color:var(--cur);pointer-events:none}
 #bar{position:fixed;left:0;right:0;bottom:0;height:var(--barh,64px);background:var(--bar);color:var(--barfg);
@@ -107,6 +114,7 @@ body.light #bar button,body.light #bar select{background:#f4f4f4;color:#111}
 </head>
 <body>
 <div id="stage"><div id="text"></div><div id="done">✓</div></div>
+<div id="meter"><i></i></div><div id="clock">0.0秒</div>
 <div id="count"></div>
 <div id="bar">
   <span id="dot" title="マイク"></span>
@@ -346,7 +354,7 @@ function buildHome(){
   return todayEl;
 }
 function openHome(){if(running)stop();const t=buildHome();$('home').style.display='block';if(t)t.scrollIntoView({block:'start'});}
-function pick(i){S.who=i;save();$('who').value=i;segs=buildPerson(people[i]);readN=0;curI=-1;$('whoName').textContent=people[i].name;
+function pick(i){clockReset();S.who=i;save();$('who').value=i;segs=buildPerson(people[i]);readN=0;curI=-1;$('whoName').textContent=people[i].name;
   $('home').style.display='none';render();syncUI();}
 
 // ---------- 表示 ----------
@@ -443,15 +451,29 @@ function paint(instant){
   else setTf(ty);
   $('done').style.display=readN>=segs.length&&segs.length?'block':'none';
 }
-function setPos(n,cur){readN=Math.max(0,Math.min(n,segs.length));curI=(cur===undefined)?(readN<segs.length?readN:-1):cur;paint();}
+function setPos(n,cur){readN=Math.max(0,Math.min(n,segs.length));curI=(cur===undefined)?(readN<segs.length?readN:-1):cur;paint();
+  if(readN>=segs.length&&segs.length&&takeT0&&!takeEnd){takeEnd=Date.now();drawClock();}}
+// ---------- 話し始めから話し終わりまでの時計 ----------
+let takeT0=0,takeEnd=0,clockT=null,heardAt=0;
+function clockReset(){heardAt=0;takeT0=0;takeEnd=0;clearInterval(clockT);clockT=null;drawClock();}
+function clockStart(){if(takeT0)return;takeT0=Date.now();takeEnd=0;clearInterval(clockT);clockT=setInterval(drawClock,100);drawClock();}
+function drawClock(){
+  const el=$('clock'),m=$('meter');const tgt=S.sec||15;
+  const ms=takeT0?((takeEnd||Date.now())-takeT0):0;const sec=ms/1000;
+  if(takeEnd){clearInterval(clockT);clockT=null;}
+  el.textContent=(takeEnd?'✓ ':'')+sec.toFixed(1)+'秒'+(takeT0?'':'　目安'+tgt+'秒');
+  el.className=takeEnd?'fin':takeT0?(sec>tgt?'over':'run'):'';
+  m.classList.toggle('over',sec>tgt);m.firstElementChild.style.width=Math.min(100,sec/tgt*100)+'%';
+}
 
 // ---------- 手動 ----------
-function next(){manualTouch();setPos(readN+1);voiceAnchor();}
+function next(){manualTouch();if(running&&S.mode==='manual')clockStart();setPos(readN+1);voiceAnchor();}
 function back(){manualTouch();setPos(readN-1);voiceAnchor();}
 function manualTouch(){if(S.mode==='timer'&&running)stop();}
 // 音声で進めている途中に手で動かしたら、そこから先の声で追いかけ直す
 function voiceAnchor(){if(running&&S.mode==='voice'){voiceStartI=readN;voiceTarget=readN;voiceBase=norm(committed+sessText).length;}}
 function resetTake(){
+  clockReset();
   if(running&&S.mode==='timer'){startTimer();return;}
   stopTimer();
   if(running&&S.mode==='voice'){
@@ -471,7 +493,7 @@ function startTimer(){
 }
 function runTimer(){
   const total=segs.reduce((n,s)=>n+s.w,0);const ms=S.sec*1000;
-  const t0=performance.now();setPos(0,0);
+  const t0=performance.now();clockReset();clockStart();setPos(0,0);
   const step=()=>{
     const el=performance.now()-t0;let acc=0,i=0;
     for(;i<segs.length;i++){acc+=segs[i].w/total*ms;if(el<acc)break;}
@@ -544,6 +566,7 @@ function findIn(T,key,from,win){
 }
 function follow(T){
   if(!T)return;
+  if(!heardAt)heardAt=Date.now();
   // 最初から並べ直して、どこまで読んだかを数える（戻らない）
   let c=0,i=Math.min(voiceStartI,segs.length);
   while(i<segs.length){
@@ -562,6 +585,7 @@ function follow(T){
     if(hit<0)break;
     c=hit;i=hitI+1;
   }
+  if(i>voiceStartI&&!takeT0){clockStart();const back=Date.now()-heardAt;takeT0=Date.now()-(back<3000?back:800);drawClock();}
   voiceTarget=Math.max(voiceTarget,i);
   const n=Math.min(i,readN+2); // 1回に2つより多くは進めない（残りは少しずつ追いつく）
   if(n>readN||curI<0){setPos(Math.max(n,readN));}
@@ -573,6 +597,7 @@ let voiceTarget=0,catchT=null;
 
 // ---------- 開始・停止 ----------
 function start(){
+  clockReset();
   if(running)return;running=true;$('bStart').textContent='■ 停止';$('bStart').classList.add('on');
   $('who').disabled=true;wake();
   if(S.mode==='voice'){setPos(0,0);if(!startRec()){stop();}}
@@ -624,14 +649,14 @@ $('wMinus').onclick=()=>setWidth(S.width-5);$('wPlus').onclick=()=>setWidth(S.wi
 $('bWidth').onclick=()=>{const p=$('wpop');p.style.display=p.style.display==='flex'?'none':'flex';syncUI();dimBar();};
 $('wClose').onclick=()=>{$('wpop').style.display='none';};
 function syncUI(){
-  $('sRange').value=Math.round(S.scale*100);$('sVal').textContent=Math.round(S.scale*100)+'%';
+  drawClock();$('sRange').value=Math.round(S.scale*100);$('sVal').textContent=Math.round(S.scale*100)+'%';
   const m={optAlign:'align',optAlign2:'align',optMode:'mode',optSec:'sec',optView:'view',optLines:'lines',optTop:'top',optTheme:'theme',optHl:'hl',optHeard:'heard',optSens:'sens',optMirror:'mirror'};
   for(const id in m)$(id).querySelectorAll('button').forEach(b=>b.classList.toggle('on',String(S[m[id]])===b.dataset.v));
   $('wRange').value=$('wRange2').value=S.width;$('wVal').textContent=$('wVal2').textContent=S.width+'%';
   $('bMode').textContent=MODE_NAME[S.mode]+(S.mode==='timer'?' '+S.sec+'秒':'');
   if(!S.heard)$('heard').textContent=people[S.who]?people[S.who].name:'';
   $('ver').textContent='保存: '+(lsGet('pr_src_time')||'（見本のまま）')+'／'+people.length+'人';
-  $('env').textContent='音声認識: '+(SR?'あり':'なし（このブラウザでは使えません）')+'／画面を消さない機能: '+('wakeLock' in navigator?'あり':'なし（iPadの自動ロックを「なし」に）')+'／版 1213j'+(/CriOS/.test(navigator.userAgent)?'／iPad の Chrome はマイクの確認が出やすい。Safari なら設定で「許可」にでき、確認が出なくなります':'');
+  $('env').textContent='音声認識: '+(SR?'あり':'なし（このブラウザでは使えません）')+'／画面を消さない機能: '+('wakeLock' in navigator?'あり':'なし（iPadの自動ロックを「なし」に）')+'／版 1213k'+(/CriOS/.test(navigator.userAgent)?'／iPad の Chrome はマイクの確認が出やすい。Safari なら設定で「許可」にでき、確認が出なくなります':'');
 }
 document.addEventListener('keydown',e=>{
   if($('panel').style.display==='block'||$('home').style.display==='block'||$('ed').style.display==='block')return;
