@@ -298,8 +298,12 @@ function next(){manualTouch();setPos(readN+1);}
 function back(){manualTouch();setPos(readN-1);}
 function manualTouch(){if(S.mode==='timer'&&running)stopTimer();}
 function resetTake(){
-  stopTimer();setPos(0,-1);voiceBase=0;committed='';sessText='';
-  if(running&&S.mode==='voice'){restartRec(true);curI=-1;paint();}
+  stopTimer();
+  if(running&&S.mode==='voice'){
+    // 認識は止めずに「ここから先」だけを見る（止めて付け直すとマイクの確認が出るため）
+    voiceBase=norm(committed+sessText).length;setPos(0,0);lastHeard=Date.now();
+    if(!recAlive&&wantRec){restarts=0;newRec();}
+  }else{setPos(0,-1);voiceBase=0;}
 }
 
 // ---------- 時間送り ----------
@@ -326,21 +330,21 @@ function stopTimer(){if(tmr){clearInterval(tmr);cancelAnimationFrame(tmr);tmr=nu
 
 // ---------- 音声 ----------
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
-let rec=null,committed='',sessText='',voiceBase=0,restarts=0,lastHeard=0,wantRec=false;
+let rec=null,committed='',sessText='',voiceBase=0,restarts=0,lastHeard=0,wantRec=false,recAlive=false;
 function dot(cls){$('dot').className=cls||'';}
 function startRec(){
   if(!SR){showMsg('このブラウザでは音声認識が使えません。\n「時間」か「手動」に切り替えてください。');dot('err');return false;}
-  wantRec=true;restarts=0;committed='';sessText='';newRec();return true;
+  wantRec=true;restarts=0;committed='';sessText='';voiceBase=0;lastHeard=Date.now();newRec();return true;
 }
 function newRec(){
   try{rec&&rec.abort();}catch(e){}
   rec=new SR();rec.lang='ja-JP';rec.continuous=true;rec.interimResults=true;rec.maxAlternatives=1;
-  rec.onstart=()=>dot('listen');
+  rec.onstart=()=>{recAlive=true;dot('listen');};
   rec.onresult=ev=>{
     let t='';for(let i=0;i<ev.results.length;i++)t+=ev.results[i][0].transcript;
     sessText=t;lastHeard=Date.now();restarts=0;
     if(S.heard)$('heard').textContent=(committed+sessText).slice(-40);
-    follow(norm(committed+sessText));
+    follow(norm(committed+sessText).slice(voiceBase));
   };
   rec.onerror=e=>{
     if(e.error==='not-allowed'||e.error==='service-not-allowed'){wantRec=false;dot('err');
@@ -348,7 +352,11 @@ function newRec(){
     else if(e.error!=='no-speech'&&e.error!=='aborted'){dot('wait');$('heard').textContent='（認識エラー: '+e.error+'）';}
   };
   rec.onend=()=>{
-    committed+=sessText;sessText='';
+    recAlive=false;committed+=sessText;sessText='';
+    // 最後まで読み終わっていたら付け直さない（⟲先頭で再開）
+    if(wantRec&&running&&readN>=segs.length){dot('wait');$('heard').textContent='（読み終わり。⟲先頭で次のテイク）';return;}
+    // しばらく声がなくて切れた時は付け直さない（付け直すたびにマイクの確認が出るため）。⟲先頭で再開
+    if(wantRec&&running&&Date.now()-lastHeard>8000){dot('wait');$('heard').textContent='（待機中。⟲先頭 を押すと聞き取りを再開）';return;}
     if(wantRec&&running){
       if(restarts++<30){dot('wait');setTimeout(()=>{if(wantRec&&running){try{newRec();}catch(e){dot('err');}}},200);}
       else{dot('err');$('heard').textContent='（音声認識が止まりました。⟲先頭 か ■→▶ で再開）';}
@@ -438,7 +446,7 @@ function syncUI(){
   $('bMode').textContent=MODE_NAME[S.mode]+(S.mode==='timer'?' '+S.sec+'秒':'');
   if(!S.heard)$('heard').textContent=people[S.who]?people[S.who].name:'';
   $('ver').textContent='保存: '+(localStorage.getItem('pr_src_time')||'（見本のまま）')+'／'+people.length+'人';
-  $('env').textContent='音声認識: '+(SR?'あり':'なし（このブラウザでは使えません）')+'／画面を消さない機能: '+('wakeLock' in navigator?'あり':'なし（iPadの自動ロックを「なし」に）')+'／版 1213a';
+  $('env').textContent='音声認識: '+(SR?'あり':'なし（このブラウザでは使えません）')+'／画面を消さない機能: '+('wakeLock' in navigator?'あり':'なし（iPadの自動ロックを「なし」に）')+'／版 1213b'+(/CriOS/.test(navigator.userAgent)?'／iPad の Chrome はマイクの確認が出やすい。Safari なら設定で「許可」にでき、確認が出なくなります':'');
 }
 document.addEventListener('keydown',e=>{
   if($('panel').style.display==='block')return;
