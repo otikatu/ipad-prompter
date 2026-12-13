@@ -608,6 +608,7 @@ function start(){
 }
 function stop(){
   running=false;$('bStart').textContent='▶ 開始';$('bStart').classList.remove('on');
+  if(takeT0&&!takeEnd){takeEnd=Date.now();drawClock();} // 止めたら時計も止める
   $('who').disabled=false;stopRec();stopTimer();clearTimeout(dimT);clearTimeout(tyT);$('bar').classList.remove('dim');
 }
 let dimT=null;function dimBar(){clearTimeout(dimT);$('bar').classList.remove('dim');if(running)dimT=setTimeout(()=>$('bar').classList.add('dim'),4000);}
