@@ -817,11 +817,13 @@ function syncUI(){
   $('bMode').textContent=MODE_NAME[S.mode]+(S.mode==='timer'?' '+S.sec+'秒':'');
   if(!S.heard)$('heard').textContent=people[S.who]?people[S.who].name:'';
   $('ver').textContent='保存: '+(lsGet('pr_src_time')||'（見本のまま）')+'／'+people.length+'人';
-  if(NATIVE){$('env').textContent='iPad アプリ版（音声認識は iPad 本体の機能・画面は消えません）／版 1213o';}else
-  $('env').textContent='音声認識: '+(SR?'あり':'なし（このブラウザでは使えません）')+'／画面を消さない機能: '+('wakeLock' in navigator?'あり':'なし（iPadの自動ロックを「なし」に）')+'／版 1213o'+(/CriOS/.test(navigator.userAgent)?'／iPad の Chrome はマイクの確認が出やすい。Safari なら設定で「許可」にでき、確認が出なくなります':'');
+  if(NATIVE){$('env').textContent='iPad アプリ版（音声認識は iPad 本体の機能・画面は消えません）／版 1213p';}else
+  $('env').textContent='音声認識: '+(SR?'あり':'なし（このブラウザでは使えません）')+'／画面を消さない機能: '+('wakeLock' in navigator?'あり':'なし（iPadの自動ロックを「なし」に）')+'／版 1213p'+(/CriOS/.test(navigator.userAgent)?'／iPad の Chrome はマイクの確認が出やすい。Safari なら設定で「許可」にでき、確認が出なくなります':'');
 }
 document.addEventListener('keydown',e=>{
   if($('panel').style.display==='block'||$('home').style.display==='block'||$('ed').style.display==='block')return;
+  if(iedOn)return; // その場で直している間は、打った文字をそのまま入れる（リモコン操作として拾わない）
+  const tg=e.target;if(tg&&(tg.tagName==='TEXTAREA'||tg.isContentEditable||(tg.tagName==='INPUT'&&!/^(range|checkbox|radio|button)$/.test(tg.type))))return;
   const k=e.key;
   if(['ArrowRight','ArrowDown','PageDown',' '].includes(k)){e.preventDefault();if(!e.repeat)next();}
   else if(['ArrowLeft','ArrowUp','PageUp'].includes(k)){e.preventDefault();if(!e.repeat)back();}
