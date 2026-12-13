@@ -461,7 +461,7 @@ function paint(instant){
 // ---------- 流れ方：「早めに送る」「ぬるっと流す」（1コマごとに位置を計算して動かす） ----------
 // 位置は「何文字目まで来たか」で持つので、画面を回して組み直しても位置がずれない
 let rowY=[],rowH=[],rowStartC=[],rowChars=[],segRow=[],segC=[0],totC=0;
-let mY=0,mV=0,mC=0,mCV=0,mRAF=0,mLast=0,mSegs=null,mLastRead=0,rateCPS=4,rateHist=[];
+let mY=0,mV=0,mC=0,mCV=0,mRAF=0,mLast=0,mSegs=null,mLastRead=0,rateCPS=3.6,rateHist=[],mCr=-1,mCrT=0;
 function buildRows(){
   rowY=[];rowH=[];rowStartC=[];rowChars=[];segRow=[];segC=[0];totC=0;
   if(!rowTops.length||rowTops.length!==segs.length)return;
@@ -480,19 +480,31 @@ function yOfC(c){
   if(!rowY.length)return 0;
   let r=0;while(r+1<rowY.length&&rowStartC[r+1]<=c)r++;
   const f=Math.min(1,Math.max(0,(c-rowStartC[r])/Math.max(1,rowChars[r])));
-  return rowY[r]+f*rowH[r]-0.9*RH();
+  return rowY[r]+f*rowH[r]-0.85*RH();
 }
 // 早めに送る：読む行を上から 0.35行 に置き、行の最後の区切りに入ったら 0.4行 先に送り始める
 function quickY(){
   if(!rowY.length||!segs.length)return 0;
   const at=Math.min(Math.max(curI,readN),segs.length-1);const r=segRow[at];let y=rowY[r];
   const last=at+1>=segs.length||segRow[at+1]!==r,first=at===0||segRow[at-1]!==r;
-  if(readN<segs.length&&last&&!first&&r+1<rowY.length)y+=0.4*rowH[r];
+  const c=(S.mode==='voice'&&running&&takeT0>0)?estC(Date.now()):segC[at],rowEnd=rowStartC[r]+rowChars[r];
+  if(readN<segs.length&&r+1<rowY.length&&((last&&!first)||c>=rowEnd-3))y+=0.45*rowH[r]; // 行の終わりが近づいたら半行先へ
   return y-0.35*RH();
 }
+function recN(){return Math.min(segs.length,Math.max(readN,S.mode==='voice'&&running?voiceTarget:0));}
+const LAG=0.6; // 聞き取りの遅れ（秒）
+function estC(now){
+  const n=recN(),cr=segC[n]||0;
+  if(cr!==mCr){mCr=cr;mCrT=now;}
+  if(!(S.mode==='voice'&&running&&takeT0>0)||n>=segs.length)return cr;
+  const speaking=now-lastHeard<700;
+  const ahead=speaking?rateCPS*((now-mCrT)/1000+LAG):0;
+  return Math.min(totC,cr+ahead,(segC[n+1]??totC)+1); // 次の区切りの1字先までしか先回りしない
+}
+function segOfC(c){let i=0;while(i+1<segs.length&&segC[i+1]<=c)i++;return i;}
 function recC(){const n=Math.min(segs.length,Math.max(readN,S.mode==='voice'&&running?voiceTarget:0));return segC[n]||0;}
 function applyTf(v){const el=$('text');el.style.transform='translateY('+(-v).toFixed(1)+'px)'+(S.mirror?' scaleX(-1)':'');}
-function motionReset(){mC=recC();mCV=0;mV=0;rateHist=[];mY=S.flow==='quick'?quickY():yOfC(mC);if(S.view==='scroll'&&S.flow!=='row')applyTf(mY);}
+function motionReset(){mCr=-1;rateCPS=Math.min(rateCPS,4.2);mC=recC();mCV=0;mV=0;rateHist=[];mY=S.flow==='quick'?quickY():yOfC(mC);if(S.view==='scroll'&&S.flow!=='row')applyTf(mY);}
 function motionPaint(instant){
   const back=readN<mLastRead;mLastRead=readN;
   if(segs!==mSegs){mSegs=segs;mC=recC();mCV=0;}
@@ -514,17 +526,16 @@ function motionTick(t){
     const now=Date.now(),cr=recC();
     if(S.mode==='voice'&&running){
       // 話す速さ（1秒に何文字）を、聞き取れた位置の進み方から測る
-      if(!rateHist.length||rateHist[rateHist.length-1].c!==cr){rateHist.push({t:now,c:cr});while(rateHist.length>2&&now-rateHist[1].t>4000)rateHist.shift();
-        const o=rateHist[0];if(now-o.t>1200&&cr>o.c){const r=(cr-o.c)/((now-o.t)/1000);rateCPS=Math.min(6,Math.max(2.5,rateCPS*0.6+r*0.4));}}
+      if(!rateHist.length||rateHist[rateHist.length-1].c!==cr){rateHist.push({t:now,c:cr});while(rateHist.length>2&&now-rateHist[1].t>6000)rateHist.shift();
+        const o=rateHist[0];if(rateHist.length>=3&&now-o.t>1500&&cr>o.c){const r=(cr-o.c)/((now-o.t)/1000);rateCPS=Math.min(6,Math.max(3,rateCPS*0.7+r*0.3));}}
       const speaking=takeT0>0&&now-lastHeard<700;
-      const ct=Math.min(totC,cr+(speaking?Math.min(3,rateCPS*0.6):0)); // 聞き取りの遅れぶんだけ先回り（最大3字）
-      const rc=rowChars[segRow[Math.min(readN,segs.length-1)]]||12,dz=0.25*rc,err=ct-mC;
+      const ct=estC(now); // 聞き取りの遅れと区切りの長さぶんを、話す速さで見積もって先回り
+      const rc=rowChars[segRow[Math.min(readN,segs.length-1)]]||12,dz=0.15*rc,err=ct-mC;
       let vt;
       if(!speaking||mC>=totC)vt=0;                       // 黙ったら止める・最後で止める
-      else if(err>dz)vt=rateCPS*Math.min(1.7,1+0.7*(err-dz)/(0.5*rc)); // 遅れたら最大1.7倍まで速く
       else if(err<-0.8*rc)vt=0;                           // 進みすぎたら止まって待つ（戻らない）
-      else if(err<-dz)vt=rateCPS*0.4;
-      else vt=rateCPS;
+      else if(Math.abs(err)<=dz)vt=rateCPS;
+      else vt=Math.min(3*rateCPS,Math.max(0,rateCPS+(err-Math.sign(err)*dz)/0.45)); // ずれの分を 0.5秒ほどで取り戻す
       mCV+=(vt-mCV)*(1-Math.exp(-dt/(vt<mCV?0.25:0.3)));
       mC=Math.min(totC,mC+Math.max(0,mCV)*dt);
       more=true;
@@ -748,8 +759,8 @@ function syncUI(){
   $('bMode').textContent=MODE_NAME[S.mode]+(S.mode==='timer'?' '+S.sec+'秒':'');
   if(!S.heard)$('heard').textContent=people[S.who]?people[S.who].name:'';
   $('ver').textContent='保存: '+(lsGet('pr_src_time')||'（見本のまま）')+'／'+people.length+'人';
-  if(NATIVE){$('env').textContent='iPad アプリ版（音声認識は iPad 本体の機能・画面は消えません）／版 1213m';}else
-  $('env').textContent='音声認識: '+(SR?'あり':'なし（このブラウザでは使えません）')+'／画面を消さない機能: '+('wakeLock' in navigator?'あり':'なし（iPadの自動ロックを「なし」に）')+'／版 1213m'+(/CriOS/.test(navigator.userAgent)?'／iPad の Chrome はマイクの確認が出やすい。Safari なら設定で「許可」にでき、確認が出なくなります':'');
+  if(NATIVE){$('env').textContent='iPad アプリ版（音声認識は iPad 本体の機能・画面は消えません）／版 1213n';}else
+  $('env').textContent='音声認識: '+(SR?'あり':'なし（このブラウザでは使えません）')+'／画面を消さない機能: '+('wakeLock' in navigator?'あり':'なし（iPadの自動ロックを「なし」に）')+'／版 1213n'+(/CriOS/.test(navigator.userAgent)?'／iPad の Chrome はマイクの確認が出やすい。Safari なら設定で「許可」にでき、確認が出なくなります':'');
 }
 document.addEventListener('keydown',e=>{
   if($('panel').style.display==='block'||$('home').style.display==='block'||$('ed').style.display==='block')return;
